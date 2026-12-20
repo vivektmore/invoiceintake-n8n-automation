@@ -1,0 +1,10 @@
+{
+  "date": "2026-12-20",
+  "reader": "rules",
+  "invoices": 30,
+  "right_status_and_reason": 30,
+  "fields": 189,
+  "right_fields": 189,
+  "posted_to_ledger": 12,
+  "wrong": []
+}

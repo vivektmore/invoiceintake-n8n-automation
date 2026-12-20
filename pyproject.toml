@@ -1,0 +1,48 @@
+[project]
+name = "invoiceintake-n8n-automation"
+version = "1.0.0"
+description = "Swanvik Invoice Intake: an n8n workflow that reads emailed supplier invoices, checks them and asks a person when something doesn't add up."
+readme = "README.md"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "httpx>=0.28.0",
+    "reportlab>=4.2.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=1.14.0",
+    "pre-commit>=4.0.0",
+    "pytest>=8.3.0",
+    "ruff>=0.9.0",
+    "types-reportlab>=4.2.0",
+]
+
+[tool.uv]
+package = false
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "S", "RUF", "TD", "FIX"]
+ignore = ["S101"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["evaluate", "invoices", "send", "test_e2e"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+mypy_path = "scripts:tests"
+files = ["scripts", "tests"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["scripts", "tests"]
+addopts = "-m 'not e2e and not model'"
+markers = [
+    "e2e: needs the running Docker Compose stack",
+    "model: needs the stack started with the stand-in model (see tests/test_model.py)",
+]
