@@ -1,0 +1,542 @@
+{
+  "id": "invoiceReview001",
+  "name": "Invoice review",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Review page\nOpening the link changes nothing, so mail scanners that follow links can't approve an invoice.",
+        "width": 1000,
+        "height": 280,
+        "color": 3
+      },
+      "id": "10000000-0000-4000-8000-00000000001b",
+      "name": "Note: page",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        -100
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Decision\nThe database accepts one decision per invoice and checks again before posting.",
+        "width": 1000,
+        "height": 280,
+        "color": 4
+      },
+      "id": "10000000-0000-4000-8000-00000000001c",
+      "name": "Note: decision",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Original PDF",
+        "width": 1000,
+        "height": 280,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-00000000001d",
+      "name": "Note: file",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Invoice list",
+        "width": 1000,
+        "height": 280,
+        "color": 7
+      },
+      "id": "10000000-0000-4000-8000-00000000001e",
+      "name": "Note: list",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -60,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "review",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-00000000001f",
+      "name": "Review link opened",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        20
+      ],
+      "webhookId": "invoice-get-review"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, status, reasons, supplier, invoice_number, po_number, invoice_date::text, subtotal, tax, total, lines, sender, review_token, reviewed_by\nFROM invoices WHERE review_token = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test($json.query.token) ? $json.query.token : '00000000-0000-0000-0000-000000000000'] }}"
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000020",
+      "name": "Find invoice",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        20
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "invoiceDb0000001",
+          "name": "Invoice database"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst css = 'body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c2430}header{background:#16324f;color:#fff;padding:14px 28px;font-weight:600}'\n  + 'main{max-width:1080px;margin:24px auto;padding:0 20px}.card{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:20px 24px}h1{font-size:22px;margin:0 0 12px}'\n  + 'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e8ebef;vertical-align:top}th{font-size:13px;color:#5a6675}.n{text-align:right}'\n  + '.why{background:#fff6e5;border-left:4px solid #e0a100;padding:10px 16px;margin:14px 0}.why ul{margin:4px 0;padding-left:20px}'\n  + '.s{border-radius:12px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap}.accepted{background:#dff4e6;color:#14602f}.needs_review{background:#fff0cc;color:#7a5200}.rejected{background:#fde2e1;color:#8d1c17}'\n  + 'button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 22px;margin:18px 10px 0 0;cursor:pointer;color:#fff;background:#17693a}button.no{background:#a8261f}footer{color:#5f6a78;font-size:13px;margin-top:18px}';\nconst page = (title, body, head = '') => '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"referrer\" content=\"no-referrer\">' + head\n  + '<title>' + esc(title) + '</title><style>' + css + '</style></head><body><header>Swanvik Invoice Intake</header><main><div class=\"card\">' + body\n  + '</div><footer>Swanvik Builders is a fictional building contractor; all data is synthetic.</footer></main></body></html>';\nconst names = { accepted: 'In the ledger', needs_review: 'Needs review', rejected: 'Rejected' };\nconst badge = (status) => '<span class=\"s ' + esc(status) + '\">' + esc(names[status] ?? status) + '</span>';\n\nconst r = $input.first()?.json ?? {};\nif (!r.id) return [{ json: { code: 404, html: page('Not found', '<h1>This review link is not valid</h1>') } }];\nconst token = esc(r.review_token);\nconst cells = (values, tag = 'td', from = 99) => '<tr>' + values.map((v, i) => '<' + tag + (i >= from ? ' class=\"n\"' : '') + '>' + esc(v ?? 'not found') + '</' + tag + '>').join('') + '</tr>';\nconst body = '<h1>Invoice #' + esc(r.id) + ' ' + badge(r.status) + '</h1>'\n  + '<div class=\"why\"><b>Why it needs a look</b><ul>' + r.reasons.map((x) => '<li>' + esc(x) + '</li>').join('') + '</ul></div>'\n  + '<table>' + cells(['Supplier', 'Invoice number', 'Purchase order', 'Date', 'Sent by'], 'th') + cells([r.supplier, r.invoice_number, r.po_number, r.invoice_date, r.sender]) + '</table>'\n  + '<table style=\"margin-top:16px\">' + cells(['Line', 'Quantity', 'Price', 'Amount'], 'th', 1) + r.lines.map((l) => cells([l.description, l.quantity, l.unit_price, l.amount], 'td', 1)).join('')\n  + cells(['Subtotal', '', '', r.subtotal], 'td', 1) + cells(['Tax', '', '', r.tax], 'td', 1) + cells(['Total', '', '', r.total], 'td', 1) + '</table>'\n  + '<p><a href=\"review/file?token=' + token + '\">Download the original PDF</a></p>'\n  + (r.status === 'needs_review'\n    ? '<form method=\"post\" action=\"review\"><input type=\"hidden\" name=\"token\" value=\"' + token + '\"><button name=\"decision\" value=\"approve\">Approve and post</button><button class=\"no\" name=\"decision\" value=\"reject\">Reject</button></form>'\n    : '<p>Already decided' + (r.reviewed_by ? ' by ' + esc(r.reviewed_by) : '') + '.</p>');\nreturn [{ json: { code: 200, html: page('Invoice #' + r.id, body) } }];"
+      },
+      "id": "10000000-0000-4000-8000-000000000021",
+      "name": "Build review page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": "={{ $json.code }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000022",
+      "name": "Show review page",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        20
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "review",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000023",
+      "name": "Decision sent",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        320
+      ],
+      "webhookId": "invoice-post-review"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT outcome, message FROM decide_invoice($1::uuid, $2::boolean, $3)",
+        "options": {
+          "queryReplacement": "={{ [/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test($json.body.token) ? $json.body.token : '00000000-0000-0000-0000-000000000000', $json.body.decision === 'approve', $env.REVIEWER_EMAIL] }}"
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000024",
+      "name": "Apply decision",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        320
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "invoiceDb0000001",
+          "name": "Invoice database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst css = 'body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c2430}header{background:#16324f;color:#fff;padding:14px 28px;font-weight:600}'\n  + 'main{max-width:1080px;margin:24px auto;padding:0 20px}.card{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:20px 24px}h1{font-size:22px;margin:0 0 12px}'\n  + 'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e8ebef;vertical-align:top}th{font-size:13px;color:#5a6675}.n{text-align:right}'\n  + '.why{background:#fff6e5;border-left:4px solid #e0a100;padding:10px 16px;margin:14px 0}.why ul{margin:4px 0;padding-left:20px}'\n  + '.s{border-radius:12px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap}.accepted{background:#dff4e6;color:#14602f}.needs_review{background:#fff0cc;color:#7a5200}.rejected{background:#fde2e1;color:#8d1c17}'\n  + 'button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 22px;margin:18px 10px 0 0;cursor:pointer;color:#fff;background:#17693a}button.no{background:#a8261f}footer{color:#5f6a78;font-size:13px;margin-top:18px}';\nconst page = (title, body, head = '') => '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"referrer\" content=\"no-referrer\">' + head\n  + '<title>' + esc(title) + '</title><style>' + css + '</style></head><body><header>Swanvik Invoice Intake</header><main><div class=\"card\">' + body\n  + '</div><footer>Swanvik Builders is a fictional building contractor; all data is synthetic.</footer></main></body></html>';\nconst names = { accepted: 'In the ledger', needs_review: 'Needs review', rejected: 'Rejected' };\nconst badge = (status) => '<span class=\"s ' + esc(status) + '\">' + esc(names[status] ?? status) + '</span>';\n\nconst { outcome, message } = $input.first().json;\nreturn [{ json: { code: outcome === 'done' ? 200 : 409, html: page('Decision', '<h1>' + esc(message) + '</h1><p><a href=\"invoices\">See all invoices</a></p>') } }];"
+      },
+      "id": "10000000-0000-4000-8000-000000000025",
+      "name": "Build result page",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseCode": "={{ $json.code }}",
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000026",
+      "name": "Show result",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "review/file",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-000000000027",
+      "name": "PDF link opened",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        620
+      ],
+      "webhookId": "invoice-get-review-file"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT message_id, part_id FROM invoices WHERE review_token = $1::uuid",
+        "options": {
+          "queryReplacement": "={{ [/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test($json.query.token) ? $json.query.token : '00000000-0000-0000-0000-000000000000'] }}"
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000028",
+      "name": "Find file",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        620
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "invoiceDb0000001",
+          "name": "Invoice database"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "=http://mail:8025/api/v1/message/{{ $json.message_id }}/part/{{ $json.part_id }}",
+        "options": {
+          "timeout": 20000,
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "10000000-0000-4000-8000-000000000029",
+      "name": "Get PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "binary",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "application/pdf"
+              },
+              {
+                "name": "Content-Disposition",
+                "value": "attachment; filename=\"invoice.pdf\""
+              }
+            ]
+          }
+        }
+      },
+      "id": "10000000-0000-4000-8000-00000000002a",
+      "name": "Send PDF",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        620
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "invoices",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-00000000002b",
+      "name": "List opened",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        920
+      ],
+      "webhookId": "invoice-get-invoices"
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "SELECT id, sender, status, reasons, supplier, invoice_number, po_number, total, reviewed_by\nFROM invoices ORDER BY id DESC LIMIT 100",
+        "options": {}
+      },
+      "id": "10000000-0000-4000-8000-00000000002c",
+      "name": "Latest invoices",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        240,
+        920
+      ],
+      "credentials": {
+        "postgres": {
+          "id": "invoiceDb0000001",
+          "name": "Invoice database"
+        }
+      },
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const esc = (value) => String(value ?? '').replace(/[&<>\"']/g, (c) => '&#' + c.charCodeAt(0) + ';');\nconst css = 'body{font:16px/1.5 system-ui,sans-serif;margin:0;background:#f4f5f7;color:#1c2430}header{background:#16324f;color:#fff;padding:14px 28px;font-weight:600}'\n  + 'main{max-width:1080px;margin:24px auto;padding:0 20px}.card{background:#fff;border:1px solid #dde1e7;border-radius:10px;padding:20px 24px}h1{font-size:22px;margin:0 0 12px}'\n  + 'table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid #e8ebef;vertical-align:top}th{font-size:13px;color:#5a6675}.n{text-align:right}'\n  + '.why{background:#fff6e5;border-left:4px solid #e0a100;padding:10px 16px;margin:14px 0}.why ul{margin:4px 0;padding-left:20px}'\n  + '.s{border-radius:12px;padding:2px 10px;font-size:13px;font-weight:600;white-space:nowrap}.accepted{background:#dff4e6;color:#14602f}.needs_review{background:#fff0cc;color:#7a5200}.rejected{background:#fde2e1;color:#8d1c17}'\n  + 'button{font:inherit;font-weight:600;border:0;border-radius:8px;padding:10px 22px;margin:18px 10px 0 0;cursor:pointer;color:#fff;background:#17693a}button.no{background:#a8261f}footer{color:#5f6a78;font-size:13px;margin-top:18px}';\nconst page = (title, body, head = '') => '<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\"><meta name=\"referrer\" content=\"no-referrer\">' + head\n  + '<title>' + esc(title) + '</title><style>' + css + '</style></head><body><header>Swanvik Invoice Intake</header><main><div class=\"card\">' + body\n  + '</div><footer>Swanvik Builders is a fictional building contractor; all data is synthetic.</footer></main></body></html>';\nconst names = { accepted: 'In the ledger', needs_review: 'Needs review', rejected: 'Rejected' };\nconst badge = (status) => '<span class=\"s ' + esc(status) + '\">' + esc(names[status] ?? status) + '</span>';\n\nconst rows = $input.all().map((item) => item.json).filter((row) => row.id);\nconst body = '<h1>Invoices</h1>' + (rows.length\n  ? '<table><tr><th>#</th><th>Supplier</th><th>Invoice</th><th>Order</th><th class=\"n\">Total</th><th>Status</th><th>Why</th></tr>'\n    + rows.map((r) => '<tr><td>' + esc(r.id) + '</td><td>' + esc(r.supplier ?? r.sender) + '</td><td>' + esc(r.invoice_number) + '</td><td>' + esc(r.po_number) + '</td><td class=\"n\">' + esc(r.total) + '</td><td>' + badge(r.status) + '</td><td>'\n      + r.reasons.map(esc).join('<br>') + (r.reviewed_by ? '<br><small>Decided by ' + esc(r.reviewed_by) + '</small>' : '') + '</td></tr>').join('') + '</table>'\n  : '<p>No invoices yet. Email one to the inbox.</p>');\nreturn [{ json: { html: page('Invoices', body, '<meta http-equiv=\"refresh\" content=\"5\">') } }];"
+      },
+      "id": "10000000-0000-4000-8000-00000000002d",
+      "name": "Build list",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        480,
+        920
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $json.html }}",
+        "options": {
+          "responseHeaders": {
+            "entries": [
+              {
+                "name": "Content-Type",
+                "value": "text/html; charset=utf-8"
+              },
+              {
+                "name": "Cache-Control",
+                "value": "no-store"
+              }
+            ]
+          }
+        }
+      },
+      "id": "10000000-0000-4000-8000-00000000002e",
+      "name": "Show list",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        720,
+        920
+      ]
+    }
+  ],
+  "connections": {
+    "Review link opened": {
+      "main": [
+        [
+          {
+            "node": "Find invoice",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find invoice": {
+      "main": [
+        [
+          {
+            "node": "Build review page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build review page": {
+      "main": [
+        [
+          {
+            "node": "Show review page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Decision sent": {
+      "main": [
+        [
+          {
+            "node": "Apply decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apply decision": {
+      "main": [
+        [
+          {
+            "node": "Build result page",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build result page": {
+      "main": [
+        [
+          {
+            "node": "Show result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "PDF link opened": {
+      "main": [
+        [
+          {
+            "node": "Find file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Find file": {
+      "main": [
+        [
+          {
+            "node": "Get PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get PDF": {
+      "main": [
+        [
+          {
+            "node": "Send PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "List opened": {
+      "main": [
+        [
+          {
+            "node": "Latest invoices",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Latest invoices": {
+      "main": [
+        [
+          {
+            "node": "Build list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build list": {
+      "main": [
+        [
+          {
+            "node": "Show list",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveDataSuccessExecution": "none"
+  },
+  "active": false
+}

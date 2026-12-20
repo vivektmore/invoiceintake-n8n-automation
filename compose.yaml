@@ -1,0 +1,75 @@
+name: invoice-intake
+
+services:
+  db:
+    image: postgres:16.16-alpine
+    environment:
+      POSTGRES_USER: invoices_owner
+      POSTGRES_DB: invoices
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+      INTAKE_DB_PASSWORD: ${INTAKE_DB_PASSWORD:?copy .env.example to .env first}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # -h: the image's first start runs a temporary server without TCP while it loads db/.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "invoices_owner", "-d", "invoices"]
+      interval: 3s
+      retries: 20
+
+  # A test inbox: it receives every email here and delivers none to the outside.
+  mail:
+    image: axllent/mailpit:v1.35.1
+    ports:
+      - "127.0.0.1:${MAIL_UI_PORT:-8025}:8025"
+      - "127.0.0.1:${MAIL_SMTP_PORT:-1025}:1025"
+    volumes:
+      - mail-data:/data
+    environment:
+      MP_DATABASE: /data/mailpit.db
+
+  n8n:
+    image: n8nio/n8n:3.6.8
+    entrypoint: ["sh", "/setup/start.sh"]
+    depends_on:
+      db: { condition: service_healthy }
+      mail: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${N8N_PORT:-5678}:5678"
+    environment:
+      # Removed from n8n's environment by start.sh once they are stored as credentials.
+      INTAKE_DB_PASSWORD: ${INTAKE_DB_PASSWORD}
+      LLM_API_KEY: ${LLM_API_KEY:-none}
+      # Read by the workflows as $env.NAME, so nothing secret may be added here.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      EXTRACTOR: ${EXTRACTOR:-rules}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+      REVIEWER_EMAIL: ${REVIEWER_EMAIL}
+      PUBLIC_URL: http://127.0.0.1:${N8N_PORT:-5678}
+      WEBHOOK_URL: http://127.0.0.1:${N8N_PORT:-5678}/
+      GENERIC_TIMEZONE: UTC
+      EXECUTIONS_DATA_MAX_AGE: "72" # hours of run history to keep
+      N8N_SECURE_COOKIE: "false" # plain http on 127.0.0.1
+      N8N_DIAGNOSTICS_ENABLED: "false"
+      N8N_VERSION_NOTIFICATIONS_ENABLED: "false"
+      N8N_PERSONALIZATION_ENABLED: "false"
+      N8N_TEMPLATES_ENABLED: "false"
+    volumes:
+      - n8n-data:/home/node/.n8n
+      - ./n8n:/setup:ro
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      # The invoice list answers only when the workflows are running and the database is reachable.
+      # (grep: while it starts, n8n answers every address with a waiting page.)
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5678/webhook/invoices | grep -q '<h1>Invoices'"]
+      interval: 5s
+      timeout: 5s
+      start_period: 180s
+      retries: 6
+
+volumes:
+  db-data:
+  mail-data:
+  n8n-data:
