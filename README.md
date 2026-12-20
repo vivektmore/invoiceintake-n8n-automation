@@ -4,6 +4,10 @@
 
 An n8n workflow that reads supplier invoices from an inbox, checks them against purchase orders, posts the clean ones to a ledger and asks a person only when something doesn't add up.
 
+![Invoices arrive by email, clean ones go to the ledger, and a wrong total waits for a person who rejects it](docs/media/intake-and-review.gif)
+
+Recorded on a laptop with the built-in test inbox and the offline reader.
+
 ## What It Does
 - **Reads PDF invoices from email:** supplier, invoice number, purchase order, date, lines, tax and total. It works offline with rules, or with a language model (Ollama, Azure OpenAI or any OpenAI-compatible service).
 - **Checks every figure in code:** lines, subtotal, tax and total must add up to the cent, whichever reader was used.
