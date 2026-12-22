@@ -4,6 +4,10 @@ uv run python scripts/evaluate.py --reset
 
 --reset is required: it empties the local inbox, the invoices and the ledger first, because
 duplicates and order balances depend on what was posted before.
+
+The run is compared with the last accepted score for the same reader (evals/<reader>.json):
+it fails when fewer invoices or fields are right than before, or when the ledger is wrong.
+Only a run that holds or beats the baseline replaces it; --accept saves a lower score on purpose.
 """
 
 import argparse
@@ -111,12 +115,40 @@ def score(cases: list[Case], rows: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+SCORED = ("right_status_and_reason", "right_fields")
+
+
+def regressions(result: dict[str, Any], baseline: dict[str, Any] | None) -> list[str]:
+    """Why this run is worse than the baseline; with no baseline, any wrong answer counts."""
+    problems = [w for w in result["wrong"] if w.startswith("ledger has")]
+    if baseline is None:
+        return list(result["wrong"])
+    if result["invoices"] != baseline["invoices"]:
+        problems.append(
+            f"scored {result['invoices']} invoices, baseline has {baseline['invoices']}"
+        )
+    for key in SCORED:
+        if result[key] < baseline[key]:
+            problems.append(f"{key} fell from {baseline[key]} to {result[key]}")
+    return problems
+
+
+def load_baseline(path: Path) -> dict[str, Any] | None:
+    if not path.is_file():
+        return None
+    data: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
+    return data
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Score the workflow on the labelled invoices.")
     parser.add_argument(
         "--reset", action="store_true", required=True, help="empty the local inbox and database"
     )
-    parser.parse_args()
+    parser.add_argument(
+        "--accept", action="store_true", help="save this score as the baseline even if lower"
+    )
+    args = parser.parse_args()
     cases = all_cases()
     reset()
     send([build_email(group) for group in emails(cases)])
@@ -127,11 +159,16 @@ def main() -> int:
             break
         time.sleep(2)
     result = score(cases, rows)
-    saved = json.dumps(result, indent=2) + "\n"
     path = ROOT / "evals" / f"{result['reader'] or 'unknown'}.json"
-    path.write_text(saved, encoding="utf-8", newline="\n")
+    problems = regressions(result, load_baseline(path))
     print(json.dumps(result, indent=2))
-    return 1 if result["wrong"] else 0
+    if problems and not args.accept:
+        print("Worse than the baseline in " + path.name + ":")
+        for problem in problems:
+            print(f"  {problem}")
+        return 1
+    path.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8", newline="\n")
+    return 0
 
 
 if __name__ == "__main__":

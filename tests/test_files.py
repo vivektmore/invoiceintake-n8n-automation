@@ -67,3 +67,18 @@ def test_expressions_do_not_end_early() -> None:
             for value in node["parameters"].values():
                 if isinstance(value, str) and value.startswith("={{"):
                     assert value.count("}}") == value.count("{{"), node["name"]
+
+
+def test_kill_switch_runs_before_any_email_is_claimed() -> None:
+    root = WORKFLOWS[0].parent.parent.parent
+    intake = json.loads((root / "n8n" / "workflows" / "invoiceIntake001.json").read_text("utf-8"))
+    links = intake["connections"]
+    assert [link["node"] for link in links["Every 10 seconds"]["main"][0]] == ["Automation on?"]
+    gate = next(node for node in intake["nodes"] if node["name"] == "Automation on?")
+    (condition,) = gate["parameters"]["conditions"]["conditions"]
+    assert condition["leftValue"] == "={{ $env.AUTOMATION_PAUSED }}"
+    assert (condition["operator"]["operation"], condition["rightValue"]) == ("notEquals", "true")
+    on_branch, paused_branch = links["Automation on?"]["main"]
+    assert [link["node"] for link in on_branch] == ["Find new emails"]
+    assert paused_branch == []
+    assert "AUTOMATION_PAUSED: ${AUTOMATION_PAUSED:-false}" in (root / "compose.yaml").read_text()
