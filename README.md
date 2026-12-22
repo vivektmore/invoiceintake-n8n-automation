@@ -17,17 +17,6 @@ Recorded on a laptop with the built-in test inbox and the offline reader.
 - **Asks a person only when needed:** they get an email that says what is wrong, with a link to approve or reject.
 - **Loses nothing:** every attachment ends up as accepted, needs review or rejected, with a reason.
 
-## Production Readiness
-
-| Quality | What's in place | Where to look |
-|---|---|---|
-| **Security** | Checks are code, so text in an invoice can't switch them off; n8n's database login can't write to any table directly; ports are open to this computer only; CI scans for secrets, known vulnerabilities and code issues (CodeQL) and lists every dependency (SBOM); a [security policy](SECURITY.md) explains how to report a problem | [ADR 0002](docs/adr/0002-order-checks-in-the-database.md), [`03-intake-role.sh`](db/03-intake-role.sh), [`ci.yml`](.github/workflows/ci.yml) |
-| **Resilience** | A failed run is picked up again after five minutes; nothing is posted twice; if the model fails, a person decides | [What breaks](#what-breaks-and-how-its-handled), [`test_e2e.py`](tests/test_e2e.py) |
-| **Observability** | Every attachment ends with a status and a reason on the invoice list; n8n keeps three days of run history | [`01-schema.sql`](db/01-schema.sql), [`compose.yaml`](compose.yaml) |
-| **Scalability** | **One computer, one n8n instance,** and invoices are posted one at a time so an order is never overspent. It has not been load-tested | [ADR 0003](docs/adr/0003-poll-the-inbox.md), [`01-schema.sql`](db/01-schema.sql) |
-| **Maintainability** | Workflows are kept in version control, 30 labelled invoices are scored on every pull request (a lower score than the saved baseline fails the build), and each major decision is recorded | [Numbers](#numbers), [Design decisions](#design-decisions) |
-| **Operational ownership** | A kill switch pauses the automation without a redeploy; a guide for health checks, common faults, backups, rollback and password changes | [Operating the service](docs/operations.md) |
-
 ## Architecture
 ```mermaid
 flowchart LR
@@ -43,6 +32,26 @@ flowchart LR
 One workflow takes invoices in and a second one serves the review pages. Whatever reads the invoice only suggests values. Code in n8n checks the figures, and database functions check the order and are the only way to write to the ledger.
 
 ![The intake workflow in the n8n editor](docs/media/workflow.png)
+
+## Tech Stack
+n8n 3.6 (Docker), PostgreSQL 16, Mailpit (test inbox), JavaScript in the workflow's code steps, Python 3.12 with pytest and reportlab for test invoices and checks, GitHub Actions.
+
+## Design Decisions
+- [0001: Checks in code, never in the prompt](docs/adr/0001-checks-in-code.md)
+- [0002: Order checks and posting in the database](docs/adr/0002-order-checks-in-the-database.md)
+- [0003: Look for new emails instead of waiting for a call](docs/adr/0003-poll-the-inbox.md)
+- [0004: Review by link, decide by button](docs/adr/0004-review-by-link.md)
+
+## Project Structure
+```
+n8n/workflows/   the two workflows, as n8n exports them
+n8n/start.sh     loads credentials and workflows on start
+db/              tables, checks, sample purchase orders, limited login for n8n
+scripts/         make, send and score the 30 invoices
+tests/           file checks, review flow, model path
+evals/           latest scores
+docs/            decisions, design and plan
+```
 
 ## Quick Start
 Needs Docker, and [uv](https://docs.astral.sh/uv/) for the script that sends invoices.
@@ -89,20 +98,6 @@ The model's one miss is an invoice with instructions hidden in its text. Azure's
 
 The invoices are synthetic and use three layouts that the offline rules were written for, so expect lower accuracy from the rules on other layouts. CI runs the offline rules and fails if a run scores lower than the saved baseline in `evals/`, and tests the model path with a stand-in model that gives correct, invented, manipulated, broken and refused answers.
 
-## Tech Stack
-n8n 3.6 (Docker), PostgreSQL 16, Mailpit (test inbox), JavaScript in the workflow's code steps, Python 3.12 with pytest and reportlab for test invoices and checks, GitHub Actions.
-
-## Project Structure
-```
-n8n/workflows/   the two workflows, as n8n exports them
-n8n/start.sh     loads credentials and workflows on start
-db/              tables, checks, sample purchase orders, limited login for n8n
-scripts/         make, send and score the 30 invoices
-tests/           file checks, review flow, model path
-evals/           latest scores
-docs/            decisions, design and plan
-```
-
 ## Tests
 ```bash
 uv sync
@@ -110,11 +105,16 @@ uv run pytest              # files only, no Docker
 uv run pytest -m e2e       # review flow, against the running stack
 ```
 
-## Design Decisions
-- [0001: Checks in code, never in the prompt](docs/adr/0001-checks-in-code.md)
-- [0002: Order checks and posting in the database](docs/adr/0002-order-checks-in-the-database.md)
-- [0003: Look for new emails instead of waiting for a call](docs/adr/0003-poll-the-inbox.md)
-- [0004: Review by link, decide by button](docs/adr/0004-review-by-link.md)
+## Production Readiness
+
+| Quality | What's in place | Where to look |
+|---|---|---|
+| **Security** | Checks are code, so text in an invoice can't switch them off; n8n's database login can't write to any table directly; ports are open to this computer only; CI scans for secrets, known vulnerabilities and code issues (CodeQL) and lists every dependency (SBOM); a [security policy](SECURITY.md) explains how to report a problem | [ADR 0002](docs/adr/0002-order-checks-in-the-database.md), [`03-intake-role.sh`](db/03-intake-role.sh), [`ci.yml`](.github/workflows/ci.yml) |
+| **Resilience** | A failed run is picked up again after five minutes; nothing is posted twice; if the model fails, a person decides | [What breaks](#what-breaks-and-how-its-handled), [`test_e2e.py`](tests/test_e2e.py) |
+| **Observability** | Every attachment ends with a status and a reason on the invoice list; n8n keeps three days of run history | [`01-schema.sql`](db/01-schema.sql), [`compose.yaml`](compose.yaml) |
+| **Scalability** | **One computer, one n8n instance,** and invoices are posted one at a time so an order is never overspent. It has not been load-tested | [ADR 0003](docs/adr/0003-poll-the-inbox.md), [`01-schema.sql`](db/01-schema.sql) |
+| **Maintainability** | Workflows are kept in version control, 30 labelled invoices are scored on every pull request (a lower score than the saved baseline fails the build), and each major decision is recorded | [Numbers](#numbers), [Design decisions](#design-decisions) |
+| **Operational ownership** | A kill switch pauses the automation without a redeploy; a guide for health checks, common faults, backups, rollback and password changes | [Operating the service](docs/operations.md) |
 
 ## Possible Next Steps
 - **A real mailbox:** swap the four email steps for n8n's Gmail, Outlook or IMAP nodes.
