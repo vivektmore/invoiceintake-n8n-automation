@@ -87,7 +87,7 @@ Measured 2026-12-20 with `uv run python scripts/evaluate.py --reset` on 30 label
 
 The model's one miss is an invoice with instructions hidden in its text. Azure's safety filter refused to read it, so it went to a person with all 7 fields empty. Three runs gave the same result.
 
-The invoices are synthetic and use three layouts that the offline rules were written for, so expect lower accuracy from the rules on other layouts. CI runs the offline rules, and tests the model path with a stand-in model that gives correct, invented, manipulated, broken and refused answers.
+The invoices are synthetic and use three layouts that the offline rules were written for, so expect lower accuracy from the rules on other layouts. CI runs the offline rules and fails if a run scores lower than the saved baseline in `evals/`, and tests the model path with a stand-in model that gives correct, invented, manipulated, broken and refused answers.
 
 ## Tech Stack
 n8n 3.6 (Docker), PostgreSQL 16, Mailpit (test inbox), JavaScript in the workflow's code steps, Python 3.12 with pytest and reportlab for test invoices and checks, GitHub Actions.
@@ -121,7 +121,9 @@ uv run pytest -m e2e       # review flow, against the running stack
 - **Accounting software:** post to QuickBooks, Xero or an ERP instead of the ledger table.
 - **Reviewer login:** the review link works for whoever holds it, so put the pages behind single sign-on before using them outside one computer.
 - **Scanned invoices:** add a text recognition step. Today they go to a person.
-- **Production:** change the passwords in `.env`, use HTTPS, and set how long invoices and emails are kept.
+- **Production:** change the passwords in `.env` and use HTTPS.
+- **Data retention:** invoices, supplier details and email copies stay in Postgres and the mail inbox until deleted. Before real use, agree a retention period with the client (invoices often must be kept for several years for tax, while email copies can go sooner, in line with GDPR or India's DPDP Act) and add a scheduled purge.
+- **Kill switch:** `AUTOMATION_PAUSED=true` in `.env` stops the intake workflow from picking up new emails; they wait in the inbox until you resume ([operations guide](docs/operations.md#pause-automation-kill-switch)).
 
 ## About
 Swanvik Builders is a fictional building contractor used as the reference business; all data is synthetic. n8n is a separate product with its own [license](https://docs.n8n.io/sustainable-use-license/); this repository contains only workflows for it.

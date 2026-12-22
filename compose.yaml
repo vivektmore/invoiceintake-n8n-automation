@@ -43,6 +43,8 @@ services:
       # Read by the workflows as $env.NAME, so nothing secret may be added here.
       N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
       EXTRACTOR: ${EXTRACTOR:-rules}
+      # Kill switch: "true" stops the intake workflow from picking up new emails (docs/operations.md)
+      AUTOMATION_PAUSED: ${AUTOMATION_PAUSED:-false}
       LLM_BASE_URL: ${LLM_BASE_URL:-}
       LLM_MODEL: ${LLM_MODEL:-}
       REVIEWER_EMAIL: ${REVIEWER_EMAIL}

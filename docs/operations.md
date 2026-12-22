@@ -46,6 +46,15 @@ docker compose exec -T db pg_dump -U invoices_owner invoices > invoices.sql
 
 The file holds supplier data and review links, so keep it private and out of the repository.
 
+## Pause automation (kill switch)
+
+Set `AUTOMATION_PAUSED=true` to stop automated actions within about a minute, without changing a workflow.
+
+- **What stops:** the intake workflow stops before it looks at the inbox, so no email is claimed, read, sent to a model, posted to the ledger or forwarded to the reviewer. New emails wait in the inbox and are picked up, oldest first, once you resume.
+- **What keeps working:** review links for invoices already waiting, the database and the mail inbox.
+
+Set `AUTOMATION_PAUSED=true` in `.env` and run `docker compose up -d` (a plain restart keeps the old value); set it back to `false` and run the same command to resume.
+
 ## Rolling back
 
 Back up first. Then check out the last good version and start it:
