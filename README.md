@@ -115,4 +115,4 @@ uv run pytest -m e2e       # review flow, against the running stack
 ## About
 Swanvik Builders is a fictional building contractor used as the reference business; all data is synthetic. n8n is a separate product with its own [license](https://docs.n8n.io/sustainable-use-license/); this repository contains only workflows for it.
 
-**Hire me / Contact:** [LinkedIn](https://www.linkedin.com/in/vivektmore/) · vivektmore@gmail.com
+**Hire me / Contact:** [Hire me on Upwork](https://www.upwork.com/freelancers/~01415381fb8bfbf8bb) · [LinkedIn](https://www.linkedin.com/in/vivektmore/) · vivektmore@gmail.com
