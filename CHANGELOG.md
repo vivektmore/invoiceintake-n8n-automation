@@ -6,10 +6,11 @@ All notable changes to this project are listed here. The format follows [Keep a 
 
 ### Added
 
-- Add kill switch, eval baseline gate, CodeQL, SBOM and security policy
+- Add kill switch, eval baseline gate, CodeQL, SBOM and security policy (#7)
 
 ### Documentation
 
+- Show code scanning, SBOM, security policy and kill switch in the readiness table
 - Add production readiness table and operations guide (#5)
 - Add Upwork link to the hire section (#6)
 - Link the walkthrough video (#4)
