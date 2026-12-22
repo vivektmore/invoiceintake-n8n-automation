@@ -36,10 +36,12 @@ jobs:
       - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      # CVE-2026-137940 (moderate): a crash in pillow's ImageMath, no fixed release yet. pillow only comes in
+      # through reportlab, and nothing here uses ImageMath. Remove when pillow ships a fix, or review by 2027-01-22.
       - name: Audit Python dependencies (pip-audit)
         run: |
           uv export --frozen --no-dev --no-hashes --no-emit-project -o requirements.lock.txt
-          uvx pip-audit==2.10.1 -r requirements.lock.txt --strict --desc --no-deps --disable-pip
+          uvx pip-audit==2.10.1 -r requirements.lock.txt --strict --desc --no-deps --disable-pip --ignore-vuln CVE-2026-137940
 
   quick-start:
     runs-on: ubuntu-latest
