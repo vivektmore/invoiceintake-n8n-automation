@@ -10,6 +10,8 @@ Recorded on a laptop with the built-in test inbox and the offline reader.
 
 ▶ **[Watch the 2-minute walkthrough](https://youtu.be/chaerK1g7jk)**: clean invoices, a wrong total, a duplicate and the reviewer's decision, then how it works, the test results and how to run it.
 
+**Jump to:** [Architecture](#architecture) · [Quick start](#quick-start) · [Production readiness](#production-readiness) · [Hire me](https://www.upwork.com/freelancers/~01415381fb8bfbf8bb)
+
 ## What It Does
 - **Reads PDF invoices from email:** supplier, invoice number, purchase order, date, lines, tax and total. It works offline with rules, or with a language model (Ollama, Azure OpenAI or any OpenAI-compatible service).
 - **Checks every figure in code:** lines, subtotal, tax and total must add up to the cent, whichever reader was used.
